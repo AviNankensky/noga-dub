@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#14161c">
+<link rel="icon" href="icon-192.png">
+<title>דיבוב: מכונת הזמן של נוגה</title>
+<style>
+  :root { --bg:#14161c; --card:#1f232c; --line:#323846; --text:#f1f3f7; --muted:#9aa3b2; --red:#ff4d4d; --green:#4ade80; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family: system-ui, "Segoe UI", Arial, sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 12px 14px 60px; }
+  h1 { font-size: 20px; margin: 4px 0 10px; }
+  .mic { display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:10px 12px; margin-bottom:10px; }
+  .mic.bad { border-color: var(--red); background:#3a1717; }
+  .mic.good { border-color: #2f7a4b; }
+  .meter { flex:1; min-width:120px; height:12px; background:#0c0e12; border-radius:6px; overflow:hidden; }
+  .meter i { display:block; height:100%; width:0; background: var(--green); transition: width .05s; }
+  .vidbox { position:relative; background:#000; border-radius:14px; overflow:hidden; }
+  video { width:100%; display:block; }
+  .rec { position:absolute; top:10px; left:10px; display:none; align-items:center; gap:8px; background:rgba(0,0,0,.65); color:#fff; padding:6px 12px; border-radius:20px; font-weight:800; font-size:18px; }
+  .rec.on { display:flex; }
+  .rec b { width:16px; height:16px; border-radius:50%; background:var(--red); animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity:.25 } }
+  .go { position:absolute; top:10px; right:10px; display:none; background:var(--green); color:#062; padding:6px 14px; border-radius:20px; font-weight:900; font-size:20px; }
+  .go.on { display:block; }
+  .stage { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px 16px; margin-top:10px; }
+  .meta { color:var(--muted); font-size:15px; display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .chip { display:inline-block; padding:3px 12px; border-radius:20px; font-weight:800; color:#111; font-size:17px; }
+  .text { font-size:28px; font-weight:800; line-height:1.35; margin:10px 0 6px; }
+  .text.now { color: var(--green); }
+  .status { min-height: 30px; font-size:19px; font-weight:800; margin:6px 0; }
+  .status.saved { color: var(--green); }
+  .status.err { color: var(--red); }
+  .btns { display:flex; gap:10px; flex-wrap:wrap; margin-top:8px; }
+  button { font: inherit; border:0; border-radius:12px; padding:12px 16px; font-size:18px; font-weight:800; cursor:pointer; background:#394052; color:#fff; }
+  button:disabled { opacity:.4; cursor:default; }
+  .big { font-size:22px; padding:16px 22px; }
+  .recbtn { background: var(--red); }
+  .nextbtn { background: #2563eb; }
+  .dlbtn { background: #16a34a; width:100%; font-size:22px; padding:18px; margin-top:14px; }
+  .count { margin-top:12px; font-size:18px; font-weight:700; }
+  .bar { height:8px; background:#0c0e12; border-radius:4px; overflow:hidden; margin-top:6px; }
+  .bar i { display:block; height:100%; background:var(--green); width:0; }
+  details { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:10px 14px; margin-top:12px; }
+  summary { font-weight:800; cursor:pointer; font-size:17px; }
+  .list div { padding:7px 6px; border-bottom:1px solid var(--line); cursor:pointer; font-size:16px; }
+  .list div.cur { background:#2a3140; }
+  .list .ok { color: var(--green); font-weight:900; }
+  .note { color:var(--muted); font-size:15px; line-height:1.5; }
+  .vidpick { margin-top:6px; font-size:14px; color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>דיבוב: מכונת הזמן של נוגה</h1>
+
+  <div class="mic" id="micBox">
+    <button id="micBtn" class="big recbtn">🎙️ לאשר מיקרופון</button>
+    <div class="meter"><i id="meter"></i></div>
+    <div id="micMsg" style="width:100%;font-weight:700">לפני שמתחילים: לחצו "לאשר מיקרופון", אשרו בחלון שנפתח, ודברו. הפס צריך לזוז.</div>
+    <div id="openChrome" style="display:none;width:100%;margin-top:6px"><a id="chromeLink" target="_blank" rel="noopener" style="display:inline-block;background:#2563eb;color:#fff;font-weight:800;font-size:20px;padding:12px 18px;border-radius:12px;text-decoration:none">לפתוח בכרום</a> <button id="copyLink">להעתיק קישור</button></div>
+  </div>
+
+  <div class="vidbox">
+    <video id="vid" playsinline preload="auto"></video>
+    <div class="rec" id="recTag"><b></b> מקליט</div>
+    <div class="go" id="goTag">עכשיו!</div>
+  </div>
+  <div id="pickBox" style="display:none;background:#2a3140;border:2px dashed #5fb2f0;border-radius:14px;padding:16px;margin-top:8px;text-align:center"><div style="font-size:18px;font-weight:800;margin-bottom:10px">פעם ראשונה? בחרו את הסרטון מהטלפון. הוא נשמר כאן לפעם הבאה.</div><label style="display:inline-block;background:#2563eb;color:#fff;font-weight:800;font-size:20px;padding:12px 18px;border-radius:12px;cursor:pointer">🎬 לבחור את הסרטון<input type="file" id="vidFile2" accept="video/*" hidden></label></div>
+  <div class="vidpick">הסרטון לא עולה? <label style="text-decoration:underline;cursor:pointer">לבחור סרטון אחר מהמכשיר<input type="file" id="vidFile" accept="video/*" hidden></label></div>
+
+  <div class="stage">
+    <div class="meta"><span id="sceneLbl"></span><span id="posLbl"></span><span class="chip" id="whoChip"></span></div>
+    <div class="text" id="lineText"></div>
+    <div class="status" id="status"></div>
+    <div class="btns">
+      <button class="big recbtn" id="recBtn">🔴 להקליט את השורה</button>
+      <button class="big nextbtn" id="nextBtn">השורה הבאה ←</button>
+      <button id="playBtn">▶ לשמוע מה הוקלט</button>
+      <button id="prevBtn">→ שורה קודמת</button>
+    </div>
+    <div class="count" id="count"></div>
+    <div class="bar"><i id="bar"></i></div>
+    <button class="dlbtn" id="dlBtn">⬇ הורדת כל ההקלטות (קובץ אחד)</button>
+    <div class="note" id="dlNote" style="margin-top:6px"></div>
+  </div>
+
+  <details>
+    <summary>איך זה עובד?</summary>
+    <div class="note">
+      1. בדיקת מיקרופון: מדברים והפס זז. אם יש הודעה אדומה, אי אפשר להקליט בדפדפן הזה.<br>
+      2. לוחצים "להקליט את השורה". הסרטון מתחיל שנייה לפני השורה, ומופיע "עכשיו!" כשמתחילים לקרוא.<br>
+      3. כשהשורה נגמרת ההקלטה נעצרת לבד, ומופיע "✓ נשמר". כל שורה נשמרת במכשיר מיד, גם אם סוגרים את הדף.<br>
+      4. לא יצא טוב? מקליטים שוב, וההקלטה החדשה מחליפה את הישנה.<br>
+      5. בסוף לוחצים "הורדת כל ההקלטות" ושולחים את הקובץ בצ'אט.
+    </div>
+  </details>
+
+  <details>
+    <summary>כל השורות</summary>
+    <div class="list" id="list"></div>
+  </details>
+</div>
+
+<script id="tl" type="application/json">{"fps":30,"duration":227.73333333333332,"lines":[{"id":"s1_01","who":"avi","text":"מלי, את עומדת לראות היסטוריה. הקולר הזה מתרגם נביחות לעברית.","start":1.667,"end":6.9},{"id":"s1_02","who":"mali","text":"כמו בפעם שהטוסטר היה אמור לדבר צרפתית?","start":7.167,"end":10.767},{"id":"s1_03","who":"avi","text":"תסמכי עליי, אני מדען.","start":11.033,"end":13.333},{"id":"s1_04","who":"noga","text":"איפה הנקניקייה?","start":15.6,"end":17.467},{"id":"s1_05","who":"mali","text":"...וואו.","start":18.333,"end":19.867},{"id":"s2_01","who":"noga","text":"לא סתם נקניקייה. הנקניקייה.","start":25.067,"end":27.833},{"id":"s2_02","who":"noga","text":"על האש של יום העצמאות, לפני שנתיים. היא נפלה לי מהשמיים.","start":28.1,"end":33.033},{"id":"s2_03","who":"noga","text":"מאז הכול נראה לי סתם.","start":33.3,"end":35.6},{"id":"s2_04","who":"avi","text":"נוגה, אי אפשר לחזור בזמן לנקניקייה.","start":35.867,"end":39.233},{"id":"s2_05","who":"noga","text":"אי אפשר?","start":39.967,"end":41.5},{"id":"s2_06","who":"avi","text":"הזמנת מכונת זמן מהטלפון שלי?!","start":48.9,"end":51.8},{"id":"s2_07","who":"noga","text":"יש לך זיהוי טביעת אף. זה עליך.","start":52.067,"end":55.067},{"id":"s3_01","who":"avi","text":"נוגה, לא לכשכש ליד החוגה!","start":60,"end":62.6},{"id":"s3_02","who":"mali","text":"יש עוד מכונה?","start":64.6,"end":66.3},{"id":"s3_03","who":"avi","text":"יש מכונת ניסיון. היא לשני אנשים... קטנים.","start":66.567,"end":70.367},{"id":"s4_01","who":"mali","text":"היא אילפה טי־רקס.","start":81.633,"end":83.633},{"id":"s4_02","who":"avi","text":"אל תיגעו בשום דבר! כל דבר קטן כאן משנה את העתיד!","start":83.9,"end":88.233},{"id":"s4_03","who":"noga","text":"אופס. תקופה לא נכונה. מכשכשת שוב!","start":91.033,"end":94.233},{"id":"s4_04","who":"agent","text":"שיחתך חשובה לנו. אתה מספר ארבעים מיליון בתור.","start":95.833,"end":99.933},{"id":"s4_05","who":"avi","text":"מושלם.","start":100.2,"end":101.733},{"id":"s5_01","who":"workers","text":"נו־גה! נו־גה! נו־גה!","start":106,"end":108.233},{"id":"s5_02","who":"mali","text":"הם חושבים שהיא אלה.","start":109.5,"end":111.667},{"id":"s5_03","who":"noga","text":"סוף סוף מישהו מבין.","start":111.933,"end":114.1},{"id":"s5_04","who":"avi","text":"כן, אני ממתין. כבר אלפיים שנה.","start":117.033,"end":120.033},{"id":"s6_01","who":"mali","text":"זה אתה עם הכובע הזה?","start":125.433,"end":127.667},{"id":"s6_02","who":"avi","text":"הייתה תקופה.","start":127.933,"end":129.567},{"id":"s6_03","who":"noga","text":"הנה את.","start":133.9,"end":135.433},{"id":"s6_04","who":"avi","text":"עכשיו אני מבין! הנקניקייה נפלה לך כי את נתקלת בי.","start":138.033,"end":142.433},{"id":"s6_05","who":"avi","text":"את בעצמך נתת לעצמך את החטיף הכי טוב בחיים!","start":142.7,"end":146.6},{"id":"s6_06","who":"mali","text":"ואם היא אוכלת אותה עכשיו?","start":146.867,"end":149.467},{"id":"s6_07","who":"avi","text":"אז הגורה לא מקבלת אותה, אף אחד לא בונה מכונת זמן, ו...","start":149.733,"end":154.533},{"id":"s6_08","who":"avi","text":"...זה לא טוב.","start":154.8,"end":156.5},{"id":"s6_09","who":"noga","text":"קחי, קטנה. תיהני. זה הרגע הכי טוב שיהיה לך.","start":158.433,"end":162.4},{"id":"s6_10","who":"mali","text":"נוגה... זה הדבר הכי בוגר שראיתי.","start":164.867,"end":168},{"id":"s6_11","who":"noga","text":"אני בת עשרים וארבע בשנות כלב.","start":168.267,"end":171.167},{"id":"s8_01","who":"mali","text":"מתקנים את זה?","start":183.1,"end":184.8},{"id":"s8_02","who":"avi","text":"נשאיר. זה מוסיף אופי.","start":185.067,"end":187.367},{"id":"s8_03","who":"agent","text":"שלום, איך אפשר לעזור?","start":188.167,"end":190.467},{"id":"s8_04","who":"avi","text":"אני רוצה להחזיר מכונת זמן.","start":190.733,"end":193.433},{"id":"s8_05","who":"agent","text":"אפשר להחזיר עד שלושים יום מיום הקנייה.","start":193.7,"end":197.3},{"id":"s8_06","who":"avi","text":"מאיזה יום?","start":197.567,"end":199.1},{"id":"s8_07","who":"agent","text":"...זה תלוי.","start":199.967,"end":201.533},{"id":"s9_01","who":"noga","text":"זה... בסדר גמור, בעצם.","start":205.2,"end":207.6},{"id":"s9_02","who":"both","text":"לא.","start":212.4,"end":213.933},{"id":"s9_03","who":"noga","text":"כבר שילמתי.","start":214.2,"end":215.767},{"id":"s9_04","who":"avi","text":"טוב. תסמכי עליי, אני מדען.","start":216.033,"end":218.733},{"id":"s9_05","who":"mali","text":"וואו.","start":219,"end":220.533}]}
+</script>
+<script id="vidData" type="text/plain"></script>
+<script>
+(function () {
+  const TL = JSON.parse(document.getElementById('tl').textContent);
+  const LINES = TL.lines;
+  const NAMES = { avi: 'אבי', mali: 'מלי', noga: 'נוגה', agent: 'נציגת שירות', workers: 'הפועלים', both: 'אבי ומלי' };
+  const COLORS = { avi: '#5fb2f0', mali: '#f6c93a', noga: '#f59ac0', agent: '#b9a2f2', workers: '#d9b48a', both: '#8fe0a0' };
+  const SCENES = { s1: 'סצנה 1', s2: 'סצנה 2', s3: 'סצנה 3', s4: 'סצנה 4', s5: 'סצנה 5', s6: 'סצנה 6', s8: 'סצנה 8', s9: 'סצנה 9' };
+  const KEY = 'nogaRec.v1';
+  const $ = (id) => document.getElementById(id);
+  const vid = $('vid');
+
+  /* ---------- video source: built in, saved on this phone, or picked ---------- */
+  const pickBox = document.getElementById('pickBox');
+  const setVideoBlob = (blob) => { vid.src = URL.createObjectURL(blob); pickBox.style.display = 'none'; };
+  const b64 = document.getElementById('vidData').textContent.trim();
+  if (b64.length > 1000) {
+    const bin = atob(b64);
+    const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    setVideoBlob(new Blob([u8], { type: 'video/mp4' }));
+  } else if (window.__VIDEO_URL__) {
+    vid.src = window.__VIDEO_URL__;
+  } else {
+    pickBox.style.display = 'block';
+    setTimeout(async () => { try { const v = await getMeta('video'); if (v && v.blob) setVideoBlob(v.blob); } catch (e) {} }, 0);
+  }
+  const onPick = (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    setVideoBlob(f);
+    putMeta({ id: 'video', blob: f }).catch(() => {});
+  };
+  document.getElementById('vidFile').addEventListener('change', onPick);
+  document.getElementById('vidFile2').addEventListener('change', onPick);
+
+  /* ---------- saved place ---------- */
+  let st = { pos: 0 };
+  try { st = Object.assign(st, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+  const saveSt = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+
+  /* ---------- IndexedDB for takes ---------- */
+  let dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('nogaRec', 2);
+    r.onupgradeneeded = () => { const d = r.result; if (!d.objectStoreNames.contains('takes')) d.createObjectStore('takes', { keyPath: 'id' }); if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', { keyPath: 'id' }); };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+  const tx = async (mode, fn, store) => { const db = await dbp; return new Promise((res, rej) => { const t = db.transaction(store || 'takes', mode); const s = t.objectStore(store || 'takes'); const out = fn(s); t.oncomplete = () => res(out && out.result); t.onerror = () => rej(t.error); }); };
+  const putTake = (rec) => tx('readwrite', (s) => s.put(rec));
+  const getTake = (id) => tx('readonly', (s) => s.get(id));
+  const allKeys = () => tx('readonly', (s) => s.getAllKeys());
+  const allTakes = () => tx('readonly', (s) => s.getAll());
+  const putMeta = (rec) => tx('readwrite', (s) => s.put(rec), 'meta');
+  const getMeta = (id) => tx('readonly', (s) => s.get(id), 'meta');
+  let have = new Set();
+  const refreshHave = async () => { try { have = new Set(await allKeys()); } catch (e) {} render(); };
+
+  /* ---------- microphone ---------- */
+  let stream = null, actx = null, analyser = null;
+  const micBox = $('micBox'), micMsg = $('micMsg');
+  async function getMic() {
+    if (stream) return stream;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      throw new Error('nomic');
+    }
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    try {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      const src = actx.createMediaStreamSource(stream);
+      analyser = actx.createAnalyser(); analyser.fftSize = 512; src.connect(analyser);
+      const buf = new Uint8Array(analyser.fftSize);
+      const tick = () => { analyser.getByteTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128)); $('meter').style.width = Math.min(100, m * 1.6) + '%'; requestAnimationFrame(tick); };
+      tick();
+    } catch (e) {}
+    micBox.className = 'mic good';
+    micMsg.textContent = 'המיקרופון עובד ✓ אפשר להקליט.';
+    return stream;
+  }
+  function micFailed(e) {
+    micBox.className = 'mic bad';
+    micMsg.textContent = '⛔ אין גישה למיקרופון בדפדפן הזה, ולכן שום דבר לא יוקלט כאן. ' + (e && e.name === 'NotAllowedError' ? 'צריך לאשר גישה למיקרופון (בסמל המנעול ליד הכתובת) ולנסות שוב.' : 'בתוך האפליקציה של Claude אין מיקרופון. פתחו את הדף בכרום עם הכפתור כאן.');
+    $('recBtn').disabled = true;
+    showChrome();
+  }
+  const HERE = (window.__PAGE_URL__ || location.href).split('#')[0];
+  function showChrome() {
+    const u = HERE.replace(/^https?:\/\//, '');
+    $('chromeLink').href = /^https?:/.test(HERE) ? 'intent://' + u + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(HERE) + ';end' : HERE;
+    $('openChrome').style.display = 'block';
+  }
+  $('copyLink').onclick = () => { (navigator.clipboard ? navigator.clipboard.writeText(HERE) : Promise.reject()).then(() => { $('copyLink').textContent = 'הועתק ✓'; }).catch(() => { prompt('העתיקו את הקישור:', HERE); }); };
+  $('micBtn').onclick = () => getMic().catch(micFailed);
+
+  /* ---------- recording one line ---------- */
+  let busy = false, recorder = null, stopTimer = null;
+  const pickMime = () => ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'].find((m) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
+  const setStatus = (t, cls) => { const s = $('status'); s.textContent = t; s.className = 'status ' + (cls || ''); };
+
+  async function recordLine() {
+    if (busy) return;
+    const L = LINES[st.pos];
+    try { await getMic(); } catch (e) { micFailed(e); setStatus('לא הוקלט: אין מיקרופון.', 'err'); return; }
+    busy = true; render();
+    const segStart = Math.max(0, L.start - 1.0);
+    const stopAt = L.end + 0.5;
+    const chunks = [];
+    const mime = pickMime();
+    recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+    recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    let t0 = 0, lead = null;
+    vid.muted = true;
+    vid.pause();
+    vid.currentTime = segStart;
+    await new Promise((r) => { if (!vid.seeking) return r(); vid.addEventListener('seeked', r, { once: true }); setTimeout(r, 1500); });
+    const onPlaying = () => { if (lead === null) lead = (performance.now() - t0) / 1000; };
+    vid.addEventListener('playing', onPlaying, { once: true });
+    recorder.onstart = () => { t0 = performance.now(); vid.play().catch(() => {}); };
+    const done = new Promise((res) => { recorder.onstop = res; });
+    recorder.start(250);
+    $('recTag').classList.add('on');
+    setStatus('🔴 מקליט... קראו כשמופיע "עכשיו!"');
+    const watch = () => {
+      if (!busy) return;
+      const t = vid.currentTime;
+      const now = t >= L.start && t < L.end + 0.2;
+      $('goTag').classList.toggle('on', now);
+      $('lineText').classList.toggle('now', now);
+      if (t >= stopAt || vid.ended) { finish(); return; }
+      requestAnimationFrame(watch);
+    };
+    const finish = () => {
+      if (recorder && recorder.state !== 'inactive') recorder.stop();
+      vid.pause();
+    };
+    stopTimer = setTimeout(finish, (stopAt - segStart + 4) * 1000);
+    requestAnimationFrame(watch);
+    await done;
+    clearTimeout(stopTimer);
+    $('recTag').classList.remove('on'); $('goTag').classList.remove('on'); $('lineText').classList.remove('now');
+    const blob = new Blob(chunks, { type: recorder.mimeType || mime || 'audio/webm' });
+    busy = false;
+    if (!blob.size) { setStatus('⚠ ההקלטה יצאה ריקה. נסו שוב.', 'err'); render(); return; }
+    try {
+      await putTake({ id: L.id, n: st.pos + 1, who: L.who, text: L.text, blob, mime: blob.type, lead: lead === null ? 0 : lead, segStart, start: L.start, end: L.end, at: new Date().toISOString() });
+      have.add(L.id);
+      setStatus('✓ נשמר: שורה ' + (st.pos + 1), 'saved');
+    } catch (e) {
+      setStatus('⚠ לא הצלחתי לשמור את ההקלטה במכשיר. נסו שוב.', 'err');
+    }
+    render();
+  }
+
+  async function playTake() {
+    const L = LINES[st.pos];
+    const t = await getTake(L.id);
+    if (!t) { setStatus('אין עדיין הקלטה לשורה הזו.'); return; }
+    const a = new Audio(URL.createObjectURL(t.blob));
+    a.play();
+  }
+
+  /* ---------- export everything as one zip ---------- */
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = (u8) => { let c = 0xffffffff; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  function zip(files) {
+    const enc = new TextEncoder();
+    const parts = [], central = [];
+    let off = 0;
+    for (const f of files) {
+      const name = enc.encode(f.name), data = f.data, crc = crc32(data);
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+      h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+      parts.push(new Uint8Array(h.buffer), name, data);
+      const c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+      c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+      central.push(new Uint8Array(c.buffer), name);
+      off += 30 + name.length + data.length;
+    }
+    const csize = central.reduce((a, b) => a + b.length, 0);
+    const e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, csize, true); e.setUint32(16, off, true);
+    return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type: 'application/zip' });
+  }
+  const extOf = (m) => (m.includes('mp4') ? 'm4a' : m.includes('ogg') ? 'ogg' : 'webm');
+
+  async function downloadAll() {
+    const takes = await allTakes();
+    if (!takes.length) { $('dlNote').textContent = 'עוד אין הקלטות להוריד.'; return; }
+    takes.sort((a, b) => a.n - b.n);
+    const files = [], meta = [];
+    for (const t of takes) {
+      const name = t.id + '.' + extOf(t.mime || '');
+      files.push({ name, data: new Uint8Array(await t.blob.arrayBuffer()) });
+      meta.push({ id: t.id, n: t.n, who: t.who, text: t.text, file: name, lead: t.lead, segStart: t.segStart, start: t.start, end: t.end, at: t.at });
+    }
+    files.push({ name: 'takes.json', data: new TextEncoder().encode(JSON.stringify({ format: 'nogaRec.v1', takes: meta }, null, 1)) });
+    const blob = zip(files);
+    const fname = 'noga-dubbing-' + takes.length + '-lines.zip';
+    let saved = false;
+    try {
+      if (window.claude && window.claude.use) {
+        const dl = await Promise.race([window.claude.use('downloads'), new Promise((r) => setTimeout(() => r(null), 4000))]);
+        if (dl) { await dl.save({ filename: fname, data: blob }); saved = true; }
+      }
+    } catch (e) {}
+    if (!saved) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+    }
+    $('dlNote').textContent = '✓ ירד קובץ: ' + fname + ' (' + takes.length + ' שורות, ' + (blob.size / 1048576).toFixed(1) + ' MB). שלחו אותו בצ\'אט.';
+  }
+
+  /* ---------- rendering ---------- */
+  function render() {
+    const L = LINES[st.pos];
+    $('sceneLbl').textContent = SCENES[L.id.split('_')[0]] || '';
+    $('posLbl').textContent = 'שורה ' + (st.pos + 1) + ' מתוך ' + LINES.length;
+    const chip = $('whoChip'); chip.textContent = 'קורא/ת: ' + (NAMES[L.who] || L.who); chip.style.background = COLORS[L.who] || '#ccc';
+    $('lineText').textContent = L.text;
+    const done = have.has(L.id);
+    $('recBtn').textContent = done ? '🔴 להקליט שוב את השורה' : '🔴 להקליט את השורה';
+    $('recBtn').disabled = busy;
+    $('nextBtn').disabled = busy || st.pos >= LINES.length - 1;
+    $('prevBtn').disabled = busy || st.pos <= 0;
+    $('playBtn').disabled = busy || !done;
+    $('dlBtn').disabled = busy;
+    const n = LINES.filter((l) => have.has(l.id)).length;
+    $('count').textContent = 'נשמרו במכשיר ' + n + ' מתוך ' + LINES.length + ' שורות';
+    $('bar').style.width = (100 * n / LINES.length) + '%';
+    const list = $('list');
+    if (!list.childElementCount) {
+      LINES.forEach((l, i) => { const d = document.createElement('div'); d.onclick = () => { if (!busy) { st.pos = i; saveSt(); setStatus(''); seekToLine(); render(); } }; list.appendChild(d); });
+    }
+    [...list.children].forEach((d, i) => {
+      const l = LINES[i];
+      d.className = i === st.pos ? 'cur' : '';
+      d.textContent = '';
+      const ok = document.createElement('span'); ok.className = 'ok'; ok.textContent = have.has(l.id) ? '✓ ' : '○ ';
+      d.appendChild(ok);
+      d.appendChild(document.createTextNode((i + 1) + '. ' + (NAMES[l.who] || l.who) + ': ' + l.text));
+    });
+  }
+  const seekToLine = () => { try { vid.currentTime = Math.max(0, LINES[st.pos].start - 1.0); } catch (e) {} };
+
+  $('recBtn').onclick = recordLine;
+  $('nextBtn').onclick = () => { if (st.pos < LINES.length - 1) { st.pos++; saveSt(); setStatus(''); seekToLine(); render(); } };
+  $('prevBtn').onclick = () => { if (st.pos > 0) { st.pos--; saveSt(); setStatus(''); seekToLine(); render(); } };
+  $('playBtn').onclick = playTake;
+  $('dlBtn').onclick = downloadAll;
+  vid.addEventListener('loadedmetadata', seekToLine, { once: true });
+  render();
+  refreshHave();
+  // ask for the mic right away so a problem shows before any work
+  getMic().catch(micFailed);
+})();
+</script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function(){});</script>
+</body>
+</html>
